@@ -72,7 +72,7 @@ $("send").onclick = () => {
 $("undo").onclick = () => { items.pop(); keep(); render(); };
 render();
 
-$("go").onclick = async () => {
+async function startCam() {
   const v = $("v");
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -104,7 +104,9 @@ $("go").onclick = async () => {
     setTimeout(tick, 200);
   }
   tick();
-};
+}
+$("go").onclick = startCam;
+startCam();
 }
 </script>
 </body>
