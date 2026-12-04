@@ -28,7 +28,7 @@ ol{margin:0;padding-left:1.6em;max-height:26vh;overflow:auto;font:13px/1.5 ui-mo
     <video id="v" playsinline muted></video>
     <div class="frame" id="frame" hidden></div>
     <div class="start" id="start">
-      <p>Scans ticket QR and Data Matrix codes with your camera, then sends them to the Fast Play Scanner artifact.</p>
+      <p>Scans ticket QR and Data Matrix codes with your camera, then you copy them into the Fast Play Scanner in the Claude app.</p>
       <button class="primary" id="go">Start camera</button>
     </div>
   </div>
@@ -38,8 +38,8 @@ ol{margin:0;padding-left:1.6em;max-height:26vh;overflow:auto;font:13px/1.5 ui-mo
     <div class="row">
       <button id="undo">Remove last</button>
       <button id="clear">Clear list</button>
-      <button id="copy" disabled>Copy all</button>
-      <button class="primary" id="send" disabled>Send 0 to artifact</button>
+      <button class="primary" id="copy" disabled>Copy all</button>
+
     </div>
   </div>
 </main>
@@ -55,7 +55,7 @@ function render() {
   $("list").innerHTML = "";
   items.forEach(t => { const li = document.createElement("li"); li.textContent = t; $("list").appendChild(li); });
   $("list").scrollTop = 1e9;
-  $("send").disabled = $("copy").disabled = !items.length; $("send").textContent = `Send ${items.length} to artifact`;
+  $("copy").disabled = !items.length; $("copy").textContent = `Copy all ${items.length}`;
 }
 function add(text) {
   if (!text || items.includes(text)) return;
@@ -65,11 +65,7 @@ function add(text) {
   try { navigator.vibrate && navigator.vibrate(80); } catch {}
 }
 const hex = s => Array.from(new TextEncoder().encode(s), b => b.toString(16).padStart(2, "0")).join("");
-$("send").onclick = () => {
-  if (!items.length) return;
-  const url = ARTIFACT + "#scan-" + items.map(hex).join("-");
-  location.href = url; // the list is kept until you tap Clear list
-};
+
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(items.join("\n")); $("status").textContent = `Copied ${items.length}. In the Claude app, open the scanner, tap the paste box, paste, then Use this text.`; }
   catch { $("status").textContent = "Couldn't copy. Long-press the list to select and copy it."; }
