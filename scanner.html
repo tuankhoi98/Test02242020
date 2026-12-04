@@ -37,6 +37,7 @@ ol{margin:0;padding-left:1.6em;max-height:26vh;overflow:auto;font:13px/1.5 ui-mo
     <ol id="list"></ol>
     <div class="row">
       <button id="undo">Remove last</button>
+      <button id="clear">Clear list</button>
       <button id="copy" disabled>Copy all</button>
       <button class="primary" id="send" disabled>Send 0 to artifact</button>
     </div>
@@ -67,13 +68,13 @@ const hex = s => Array.from(new TextEncoder().encode(s), b => b.toString(16).pad
 $("send").onclick = () => {
   if (!items.length) return;
   const url = ARTIFACT + "#scan-" + items.map(hex).join("-");
-  items = []; keep(); render();
-  location.href = url;
+  location.href = url; // the list is kept until you tap Clear list
 };
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(items.join("\n")); $("status").textContent = `Copied ${items.length}. In the Claude app, open the scanner, tap the paste box, paste, then Use this text.`; }
   catch { $("status").textContent = "Couldn't copy. Long-press the list to select and copy it."; }
 };
+$("clear").onclick = () => { if ($("clear").dataset.armed) { items = []; keep(); render(); delete $("clear").dataset.armed; $("clear").textContent = "Clear list"; } else { $("clear").dataset.armed = "1"; $("clear").textContent = "Tap again to clear"; setTimeout(() => { delete $("clear").dataset.armed; $("clear").textContent = "Clear list"; }, 3000); } };
 $("undo").onclick = () => { items.pop(); keep(); render(); };
 render();
 
