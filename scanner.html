@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ticket Camera</title>
+<style>
+:root{color-scheme:dark;--bg:#111417;--panel:#1d2125;--ink:#eef1f3;--mute:#9aa4ad;--red:#ff5a4f;--ok:#4fd18a;--line:#33393f}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
+main{display:flex;flex-direction:column;height:100%;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+.cam{position:relative;flex:1 1 55%;min-height:240px;background:#000;overflow:hidden}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frame{position:absolute;left:50%;top:50%;width:min(64vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.8);border-radius:16px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}
+.frame.hit{border-color:var(--ok)}
+.start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:20px;text-align:center}
+.bar{padding:14px 16px;display:grid;gap:10px}
+button{font:600 17px system-ui,sans-serif;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);padding:0 18px}
+.primary{background:var(--red);border-color:var(--red);color:#fff}
+.row{display:flex;gap:10px}.row>*{flex:1}
+#status{color:var(--mute);margin:0;min-height:1.4em}
+ol{margin:0;padding-left:1.6em;max-height:26vh;overflow:auto;font:13px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+  <div class="cam">
+    <video id="v" playsinline muted></video>
+    <div class="frame" id="frame" hidden></div>
+    <div class="start" id="start">
+      <p>Scans ticket QR and Data Matrix codes with your camera, then sends them to the Fast Play Scanner artifact.</p>
+      <button class="primary" id="go">Start camera</button>
+    </div>
+  </div>
+  <div class="bar">
+    <p id="status">Point at one ticket's code at a time, in stack order. Each new code is added below.</p>
+    <ol id="list"></ol>
+    <div class="row">
+      <button id="undo">Remove last</button>
+      <button class="primary" id="send" disabled>Send 0 to artifact</button>
+    </div>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js"></script>
+<script>
+{
+const ARTIFACT = "https://claude.ai/artifact/Ch1hpYQ9WzsBqWZY39iBTz";
+const $ = id => document.getElementById(id);
+let items = [];
+try { items = JSON.parse(localStorage.getItem("cam-items") || "[]"); } catch {}
+const keep = () => { try { localStorage.setItem("cam-items", JSON.stringify(items)); } catch {} };
+function render() {
+  $("list").innerHTML = "";
+  items.forEach(t => { const li = document.createElement("li"); li.textContent = t; $("list").appendChild(li); });
+  $("list").scrollTop = 1e9;
+  $("send").disabled = !items.length; $("send").textContent = `Send ${items.length} to artifact`;
+}
+function add(text) {
+  if (!text || items.includes(text)) return;
+  items.push(text); keep(); render();
+  $("status").textContent = `Got #${items.length}. Next ticket.`;
+  $("frame").classList.add("hit"); setTimeout(() => $("frame").classList.remove("hit"), 400);
+  try { navigator.vibrate && navigator.vibrate(80); } catch {}
+}
+const hex = s => Array.from(new TextEncoder().encode(s), b => b.toString(16).padStart(2, "0")).join("");
+$("send").onclick = () => {
+  if (!items.length) return;
+  const url = ARTIFACT + "#scan-" + items.map(hex).join("-");
+  items = []; keep(); render();
+  location.href = url;
+};
+$("undo").onclick = () => { items.pop(); keep(); render(); };
+render();
+
+$("go").onclick = async () => {
+  const v = $("v");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    v.srcObject = stream; await v.play();
+  } catch (e) { $("status").textContent = "Camera blocked: allow camera access for this site in the browser settings, then reload."; return; }
+  $("start").hidden = true; $("frame").hidden = false;
+  let det = null;
+  if ("BarcodeDetector" in window) { try { det = new BarcodeDetector({ formats: ["qr_code", "data_matrix", "pdf417", "aztec"] }); } catch {} }
+  let reader = null, hints = null;
+  if (!det && window.ZXing) {
+    const Z = window.ZXing; hints = new Map();
+    hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX, Z.BarcodeFormat.PDF_417, Z.BarcodeFormat.AZTEC]);
+    hints.set(Z.DecodeHintType.TRY_HARDER, true);
+    reader = new Z.MultiFormatReader(); reader.setHints(hints);
+  }
+  const c = document.createElement("canvas"), ctx = c.getContext("2d", { willReadFrequently: true });
+  async function tick() {
+    if (v.readyState >= 2) {
+      try {
+        if (det) { const r = await det.detect(v); if (r.length) add(r[0].rawValue); }
+        else if (reader) {
+          const s = Math.min(v.videoWidth, v.videoHeight) * 0.8, x = (v.videoWidth - s) / 2, y = (v.videoHeight - s) / 2;
+          c.width = c.height = Math.min(900, s); ctx.drawImage(v, x, y, s, s, 0, 0, c.width, c.height);
+          const Z = window.ZXing;
+          try { add(reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)))).getText()); } catch {}
+        }
+      } catch {}
+    }
+    setTimeout(tick, 200);
+  }
+  tick();
+};
+}
+</script>
+</body>
+</html>
